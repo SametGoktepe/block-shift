@@ -20,13 +20,22 @@ export type View = {
 // stands in the gap between the left sidebar and the centred text column.
 const CAMP_X = 0
 
+const WHOLE = `viewBox="0 0 ${WIDTH} ${HEIGHT}" preserveAspectRatio="xMidYMax slice"`
+// The camp and the grass it stands on, wide and low; the app shrinks it to the message box's width.
+const STRIP = `viewBox="0 104 ${WIDTH} 62" width="960" height="186"`
+
 /** The whole backdrop as one SVG: sky, terrain and mine, then the mascot's corner. */
-export function sceneSvg(view: View): string {
+export const sceneSvg = (view: View): string => draw(view, WHOLE)
+
+/** The same world cropped to a strip, for the new-chat page. */
+export const stripSvg = (view: View): string => draw(view, STRIP)
+
+function draw(view: View, frame: string): string {
   const stageX = CAMP_X
   const stageY = GROUND - STAGE.ground
 
   return (
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${WIDTH} ${HEIGHT}" preserveAspectRatio="xMidYMax slice" shape-rendering="crispEdges">` +
+    `<svg xmlns="http://www.w3.org/2000/svg" ${frame} shape-rendering="crispEdges">` +
     `<style>${styleSheet(view.isStill)}</style><defs>${defs()}</defs>` +
     sky(view.period) +
     terrain() +

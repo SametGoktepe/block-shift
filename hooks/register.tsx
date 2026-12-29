@@ -2,7 +2,7 @@ import type { EngineInterface, Register, ThemeSetArgs } from 'claude-code'
 
 import { theme, unpainted } from './colors'
 import { clampHelpers, DONE_MS, periodAt, sceneForTool, sceneForTurnEnd, waitBeforeSwitch, type Period, type Scene } from './machine'
-import { sceneAlt, sceneSvg } from './scene'
+import { sceneAlt, sceneSvg, stripSvg } from './scene'
 
 const SCENE = 'block-shift'
 const COMMAND = 'shift'
@@ -26,11 +26,13 @@ type Live = {
   /** True from a failed tool until a command next succeeds. */
   isBroken: boolean
   mode: Mode
+  /** True until the chat's first prompt. */
+  isFresh: boolean
 }
 
 // Module state is lost on a reload, and that is right here: the backdrop has
 // to be set again at session.start anyway, and the mascot starts over idle.
-let live: Live = { scene: 'idle', since: 0, period: 'gunduz', agents: 0, isBroken: false, mode: 'play' }
+let live: Live = { scene: 'idle', since: 0, period: 'gunduz', agents: 0, isBroken: false, mode: 'play', isFresh: false }
 let pending: { cancel: () => void } | undefined
 
 function redraw($: EngineInterface, change: Partial<Live>): void {
@@ -93,6 +95,11 @@ export const register: Register = on => {
     if (live.mode !== 'off') await applyLook($)
     await $.command.register({ name: COMMAND, description: 'Block Shift: /shift play | pause | off' })
 
+    // A resumed chat already has a row; only a new one waits on the new-chat page.
+    const rows = await $.session.messages({ last: 1 })
+
+    redraw($, { isFresh: Array.isArray(rows) && rows.length === 0 })
+
     $.clock.every(PERIOD_CHECK_MS, () => {
       void $.clock.now().then(at => {
         const period = periodAt(new Date(at).getHours())
@@ -100,6 +107,12 @@ export const register: Register = on => {
         if (period !== live.period) redraw($, { period })
       })
     })
+
+    return next(e)
+  })
+
+  on('prompt.submit', ($, e, next) => {
+    if (live.isFresh) redraw($, { isFresh: false })
 
     return next(e)
   })
@@ -147,6 +160,22 @@ export const register: Register = on => {
     // An image, not an interactive frame: it shows sooner and a redraw doesn't
     // rebuild a sandboxed frame. CSS animation runs in an SVG image too.
     return <Svg source={source} alt={sceneAlt(live.scene)} />
+  })
+
+  // The app draws no backdrop on the new-chat page, only this band, so the mascot
+  // waits here until the first prompt. A band with no words in it is not drawn there.
+  on('ui.render', { component: 'AbovePrompt' }, ($, e, next) => {
+    if (e.surface !== 'desktop' || e.props.hasSurvey || !live.isFresh || live.mode === 'off') return next(e)
+
+    const { Box, Svg, Text } = $.ui.resolve(e)
+    const source = stripSvg({ scene: live.scene, period: live.period, isStill: live.mode === 'pause', helpers: 0 })
+
+    return (
+      <Box flexDirection="column" gap="xs">
+        <Svg source={source} alt={sceneAlt(live.scene)} />
+        <Text dimColor>The shift is ready, waiting for its first job.</Text>
+      </Box>
+    )
   })
 
   on('command.run', { command: COMMAND }, async ($, e) => {

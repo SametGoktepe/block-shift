@@ -58,6 +58,7 @@ Your choice is kept for the next sessions. The scene also stands still when your
 ## Notes
 
 - The miner's camp sits between the left sidebar and the conversation column. When a wide panel opens on the right, the app slides the scene to the left, so the miner goes behind the sidebar or out of view until the panel closes. On a very narrow window with the sidebar open, the sidebar can cover it too.
+- The app draws no scene on the new-chat page, so the miner waits there in a strip above the message box. Your first prompt brings the full scene.
 - Text sits on a frosted layer over the scene; every text colour was checked for contrast on every sky.
 - Permission prompts don't switch the miner to "waiting": the signal also fires in auto mode, where nobody is being asked.
 

@@ -2,7 +2,7 @@ import { expect, mock, test } from 'claude-code/testing'
 
 import { problems, unpainted } from '../hooks/colors'
 import { MIN_DWELL_MS, periodAt, sceneForTool, sceneForTurnEnd, waitBeforeSwitch, type Period, type Scene } from '../hooks/machine'
-import { SVG_LIMIT, sceneAlt, sceneSvg } from '../hooks/scene'
+import { SVG_LIMIT, sceneAlt, sceneSvg, stripSvg } from '../hooks/scene'
 
 const SCENES: readonly Scene[] = ['idle', 'thinking', 'explore', 'build', 'run', 'fix', 'commit', 'push', 'waiting', 'helpers', 'failure', 'done']
 const PERIODS: readonly Period[] = ['sabah', 'gunduz', 'aksamustu', 'aksam']
@@ -14,6 +14,13 @@ const BACKDROP = {
   component: 'Backdrop',
   surface: 'desktop',
   props: { scene: 'block-shift', plugin: 'block-shift', glass: false },
+} as const
+
+const BAND = {
+  plugin: 'block-shift',
+  component: 'AbovePrompt',
+  surface: 'desktop',
+  props: { hasSurvey: false, isWorking: false, maxRows: 12, bodyColumns: 100, scroll: { offset: 0, bodyRows: 12 }, view: {} },
 } as const
 
 test('a tool call opens its scene', async () => {
@@ -100,6 +107,7 @@ test('the backdrop follows the agent', async ($, on) => {
 
   mock.store(on)
   on('command.register', () => ({ value: { command: 'shift' } }))
+  on('session.messages', () => ({ value: [] }))
   on('theme.set', () => ({ value: { isDrawn: true, requestId: 'test' } }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('tool.call', () => ({ result: {} }))
@@ -125,3 +133,45 @@ test('the backdrop follows the agent', async ($, on) => {
   await clock.advance(MIN_DWELL_MS)
   expect(await alt()).toBe(sceneAlt('push'))
 })
+
+// The app drops the picture from a new-chat band of more than 65536 characters,
+// counted as JSON over every mod's row, so the strip takes at most half.
+test('the new-chat strip fits the band it shares', async () => {
+  for (const period of PERIODS) {
+    const svg = stripSvg({ scene: 'idle', period, helpers: 0, isStill: false })
+
+    expect(JSON.stringify(svg).length).toBeLessThan(32768)
+  }
+})
+
+for (const [name, rows, isShown] of [
+  ['a new chat shows the strip until its first prompt', [], true],
+  ['a resumed chat shows no strip', [{ role: 'user', text: 'hello', toolUses: [] }], false],
+] as const) {
+  test(name, async ($, on) => {
+    mock.clock(on)
+    mock.store(on)
+    on('command.register', () => ({ value: { command: 'shift' } }))
+    on('session.messages', () => ({ value: [...rows] }))
+    on('theme.set', () => ({ value: { isDrawn: true, requestId: 'test' } }))
+    on('session.start', (_, e) => ({ cwd: e.cwd }))
+    on('prompt.submit', (_, e) => ({ text: e.text }))
+    on('ui.render', { component: 'AbovePrompt' }, ($$, e) => $$.ui.resolve(e).Box({}))
+
+    await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+
+    const strip = async (): Promise<{ alt: unknown; hasWords: boolean }> => {
+      const ui = await $.ui.mount(BAND)
+      const svg = await ui.find({ type: 'Svg' })
+      const text = await ui.find({ type: 'Text' })
+
+      await ui.unmount()
+
+      return { alt: svg?.props.alt, hasWords: text !== undefined }
+    }
+
+    expect(await strip()).toEqual(isShown ? { alt: sceneAlt('idle'), hasWords: true } : { alt: undefined, hasWords: false })
+    await $.prompt.submit({ text: 'hello' })
+    expect(await strip()).toEqual({ alt: undefined, hasWords: false })
+  })
+}
