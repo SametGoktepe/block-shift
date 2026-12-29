@@ -57,7 +57,7 @@ Your choice is kept for the next sessions. The scene also stands still when your
 
 ## Notes
 
-- The miner's camp sits between the left sidebar and the conversation column, so a panel opened on the right doesn't cover it. On a very narrow window with the sidebar open, the sidebar can cover it.
+- The miner's camp sits between the left sidebar and the conversation column. When a wide panel opens on the right, the app slides the scene to the left, so the miner goes behind the sidebar or out of view until the panel closes. On a very narrow window with the sidebar open, the sidebar can cover it too.
 - Text sits on a frosted layer over the scene; every text colour was checked for contrast on every sky.
 - Permission prompts don't switch the miner to "waiting": the signal also fires in auto mode, where nobody is being asked.
 
