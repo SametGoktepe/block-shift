@@ -1,6 +1,6 @@
 import { expect, mock, test } from 'claude-code/testing'
 
-import { unpainted } from '../hooks/colors'
+import { problems, unpainted } from '../hooks/colors'
 import { MIN_DWELL_MS, periodAt, sceneForTool, sceneForTurnEnd, waitBeforeSwitch, type Period, type Scene } from '../hooks/machine'
 import { SVG_LIMIT, sceneAlt, sceneSvg } from '../hooks/scene'
 
@@ -89,6 +89,10 @@ test('the ground stays still: no colour shares a name with a motion', async () =
 
 test('the desktop app paints the colours', async () => {
   expect(unpainted).toBe(undefined)
+})
+
+test('role text stays readable: its hand-set stops are the ones the app reads', async () => {
+  expect(problems.filter(line => /^text-(accent|danger|success|warning|pro) /.test(line))).toEqual([])
 })
 
 test('the backdrop follows the agent', async ($, on) => {

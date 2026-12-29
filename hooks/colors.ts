@@ -1,21 +1,23 @@
 import { makeColors } from './make-colors.js'
 
-// The app's surfaces take the dirt block's own tones. These anchors are the
-// darkest light-mode and the lightest dark-mode values the desktop app still paints.
+// The app's surfaces take the dirt block's own tones. The desktop app drops the whole
+// theme when any text falls under 3:1, and its label (tint) text colours are fixed, so
+// the dirt keeps them at 3.2:1 or better. After an app update copy make-colors.js again
+// from the plugin-authoring skill and run the tests: an old copy misses new checks.
 const LIGHT_ANCHORS = {
-  'surface-0': '#c49667',
-  'surface-1': '#cda174',
-  'surface-2': '#d5ae83',
-  'surface-3': '#d5ae83',
+  'surface-0': '#e5b585',
+  'surface-1': '#eec193',
+  'surface-2': '#f6cea2',
+  'surface-3': '#f6cea2',
   'text-primary': '#1c1007',
   'text-secondary': '#321e11',
   'text-muted': '#452e1c',
 }
 const DARK_ANCHORS = {
-  'surface-0': '#4b3024',
-  'surface-1': '#533528',
-  'surface-2': '#5b3b2b',
-  'surface-3': '#63412f',
+  'surface-0': '#452b1f',
+  'surface-1': '#4d3023',
+  'surface-2': '#553626',
+  'surface-3': '#5d3c2a',
   'text-primary': '#fdf3e1',
   'text-secondary': '#ecdcc0',
   'text-muted': '#d8c3a2',
@@ -23,7 +25,7 @@ const DARK_ANCHORS = {
 
 // One ore per role. On mid-tone dirt the design system's own role text falls
 // under contrast, so the stop that carries role text is set by hand: 600 in
-// light mode, 300 in dark mode (400 for success).
+// light mode, 300 in dark mode (250 for danger and success).
 const SEEDS = { accent: '#3f7fe0', danger: '#e2543a', success: '#36c26b', warning: '#f2c230', pro: '#9a6fe0' }
 
 const { theme, problems } = makeColors({
@@ -44,8 +46,8 @@ const { theme, problems } = makeColors({
     gray: { anchors: DARK_ANCHORS },
     roles: {
       accent: { seed: SEEDS.accent, stops: { 300: '#9fbff0' } },
-      danger: { seed: SEEDS.danger, stops: { 300: '#f1aa9d' } },
-      success: { seed: SEEDS.success, stops: { 400: '#66d18f' } },
+      danger: { seed: SEEDS.danger, stops: { 250: '#f4b3a7' } },
+      success: { seed: SEEDS.success, stops: { 250: '#66d18f' } },
       warning: { seed: SEEDS.warning, stops: { 300: '#f2c230' } },
       pro: { seed: SEEDS.pro, stops: { 300: '#c8b1ee' } },
     },
@@ -53,7 +55,7 @@ const { theme, problems } = makeColors({
   },
 })
 
-export { theme }
+export { theme, problems }
 
 /** The first reason the desktop app would ignore the whole theme, if there is one. */
 export const unpainted = problems.find(line => line.startsWith("Desktop won't paint"))
