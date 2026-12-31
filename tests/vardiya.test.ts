@@ -134,6 +134,35 @@ test('the backdrop follows the agent', async ($, on) => {
   expect(await alt()).toBe(sceneAlt('push'))
 })
 
+// `$.ui.invalidate('ui.render')` names no drawing: the app then re-asks about every
+// row of the chat, and a long chat flickers on each scene change.
+test('a scene change redraws the backdrop and leaves the chat alone', async ($, on) => {
+  const clock = mock.clock(on)
+  const wideRedraws: string[] = []
+
+  mock.store(on)
+  on('command.register', () => ({ value: { command: 'shift' } }))
+  on('session.messages', () => ({ value: [] }))
+  on('theme.set', () => ({ value: { isDrawn: true, requestId: 'test' } }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('tool.call', () => ({ result: {} }))
+  on('ui.invalidate', (_, e) => {
+    wideRedraws.push(e.event)
+
+    return { value: undefined }
+  })
+
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  const ui = await $.ui.mount(BACKDROP)
+
+  await clock.advance(MIN_DWELL_MS)
+  await $.tool.call(PUSH)
+
+  expect((await ui.find({ type: 'Svg' }))?.props.alt).toBe(sceneAlt('push'))
+  expect(wideRedraws).toEqual([])
+  await ui.unmount()
+})
+
 // The app drops the picture from a new-chat band of more than 65536 characters,
 // counted as JSON over every mod's row, so the strip takes at most half.
 test('the new-chat strip fits the band it shares', async () => {

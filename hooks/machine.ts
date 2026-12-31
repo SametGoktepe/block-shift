@@ -1,20 +1,6 @@
-/** What the mascot is doing. Each name is one scene of the design system. */
-export type Scene =
-  | 'idle'
-  | 'thinking'
-  | 'explore'
-  | 'build'
-  | 'run'
-  | 'fix'
-  | 'commit'
-  | 'push'
-  | 'waiting'
-  | 'helpers'
-  | 'failure'
-  | 'done'
+import type { Period, Scene } from '../types'
 
-/** The four skies of the day, by local hour. */
-export type Period = 'sabah' | 'gunduz' | 'aksamustu' | 'aksam'
+export type { Period, Scene }
 
 export const MIN_DWELL_MS = 1200
 export const DONE_MS = 1600

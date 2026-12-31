@@ -1,8 +1,10 @@
+import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, ThemeSetArgs } from 'claude-code'
 
 import { theme, unpainted } from './colors'
 import { clampHelpers, DONE_MS, periodAt, sceneForTool, sceneForTurnEnd, waitBeforeSwitch, type Period, type Scene } from './machine'
 import { sceneAlt, sceneSvg, stripSvg } from './scene'
+import type { Picture } from '../types'
 
 const SCENE = 'block-shift'
 const COMMAND = 'shift'
@@ -35,9 +37,18 @@ type Live = {
 let live: Live = { scene: 'idle', since: 0, period: 'gunduz', agents: 0, isBroken: false, mode: 'play', isFresh: false }
 let pending: { cancel: () => void } | undefined
 
-function redraw($: EngineInterface, change: Partial<Live>): void {
+const picture = atom({ plugin: 'block-shift', key: 'picture' } as const, { scene: 'idle', period: 'gunduz', helpers: 0, isStill: false })
+const hasStrip = atom({ plugin: 'block-shift', key: 'hasStrip' } as const, false)
+
+const pictureOf = ({ scene, period, agents, mode }: Live): Picture => ({ scene, period, helpers: clampHelpers(agents), isStill: mode === 'pause' })
+const hasStripIn = ({ isFresh, mode }: Live): boolean => isFresh && mode !== 'off'
+
+// A state write redraws only the drawings that read it. `$.ui.invalidate('ui.render')`
+// would have the app ask again about every row of the chat, which flickers.
+async function redraw($: EngineInterface, change: Partial<Live>): Promise<void> {
   live = { ...live, ...change }
-  $.ui.invalidate('ui.render')
+  await update($, picture, () => pictureOf(live))
+  if ((await read($, hasStrip)) !== hasStripIn(live)) await update($, hasStrip, () => hasStripIn(live))
 }
 
 function dropPending(): void {
@@ -45,9 +56,9 @@ function dropPending(): void {
   pending = undefined
 }
 
-function settle($: EngineInterface, scene: Scene, now: number): void {
+function settle($: EngineInterface, scene: Scene, now: number): Promise<void> {
   dropPending()
-  redraw($, { scene, since: now })
+  const drawn = redraw($, { scene, since: now })
 
   if (scene === 'done') {
     pending = $.clock.after(DONE_MS, () => {
@@ -55,6 +66,8 @@ function settle($: EngineInterface, scene: Scene, now: number): void {
       void show($, 'idle')
     })
   }
+
+  return drawn
 }
 
 // A scene stays for a minimum time, so quick tool calls don't make the corner flicker.
@@ -67,11 +80,8 @@ async function show($: EngineInterface, scene: Scene): Promise<void> {
   const now = await $.clock.now()
   const wait = waitBeforeSwitch(now, live.since, scene)
 
-  if (wait === 0) {
-    settle($, scene, now)
+  if (wait === 0) return settle($, scene, now)
 
-    return
-  }
   dropPending()
   pending = $.clock.after(wait, () => {
     pending = undefined
@@ -98,35 +108,35 @@ export const register: Register = on => {
     // A resumed chat already has a row; only a new one waits on the new-chat page.
     const rows = await $.session.messages({ last: 1 })
 
-    redraw($, { isFresh: Array.isArray(rows) && rows.length === 0 })
+    await redraw($, { isFresh: Array.isArray(rows) && rows.length === 0 })
 
     $.clock.every(PERIOD_CHECK_MS, () => {
       void $.clock.now().then(at => {
         const period = periodAt(new Date(at).getHours())
 
-        if (period !== live.period) redraw($, { period })
+        if (period !== live.period) void redraw($, { period })
       })
     })
 
     return next(e)
   })
 
-  on('prompt.submit', ($, e, next) => {
-    if (live.isFresh) redraw($, { isFresh: false })
+  on('prompt.submit', async ($, e, next) => {
+    if (live.isFresh) await redraw($, { isFresh: false })
 
     return next(e)
-  })
+  }).catch(($, e, next) => next(e))
 
   on('turn.start', async ($, e, next) => {
     if (e.agentId === undefined) await show($, 'thinking')
-    else redraw($, { agents: live.agents + 1 })
+    else await redraw($, { agents: live.agents + 1 })
 
     return next(e)
   })
 
   on('turn.complete', async ($, e, next) => {
     if (e.agentId === undefined) await show($, sceneForTurnEnd(e.reason))
-    else redraw($, { agents: Math.max(0, live.agents - 1) })
+    else await redraw($, { agents: Math.max(0, live.agents - 1) })
 
     return next(e)
   })
@@ -150,29 +160,29 @@ export const register: Register = on => {
     return ran
   }).catch(($, e, next) => next(e))
 
-  on('ui.render', { component: 'Backdrop' }, ($, e, next) => {
+  on('ui.render', { component: 'Backdrop' }, async ($, e, next) => {
     if (e.surface !== 'desktop' && e.surface !== 'mobile') return next(e)
     if (e.props.plugin !== $.plugin.name || e.props.scene !== SCENE) return next(e)
 
     const { Svg } = $.ui.resolve(e)
-    const source = sceneSvg({ scene: live.scene, period: live.period, isStill: live.mode === 'pause', helpers: clampHelpers(live.agents) })
+    const drawn = await read($, picture)
 
     // An image, not an interactive frame: it shows sooner and a redraw doesn't
     // rebuild a sandboxed frame. CSS animation runs in an SVG image too.
-    return <Svg source={source} alt={sceneAlt(live.scene)} />
+    return <Svg source={sceneSvg(drawn)} alt={sceneAlt(drawn.scene)} />
   })
 
   // The app draws no backdrop on the new-chat page, only this band, so the mascot
   // waits here until the first prompt. A band with no words in it is not drawn there.
-  on('ui.render', { component: 'AbovePrompt' }, ($, e, next) => {
-    if (e.surface !== 'desktop' || e.props.hasSurvey || !live.isFresh || live.mode === 'off') return next(e)
+  on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
+    if (e.surface !== 'desktop' || e.props.hasSurvey || !(await read($, hasStrip))) return next(e)
 
     const { Box, Svg, Text } = $.ui.resolve(e)
-    const source = stripSvg({ scene: live.scene, period: live.period, isStill: live.mode === 'pause', helpers: 0 })
+    const drawn = await read($, picture)
 
     return (
       <Box flexDirection="column" gap="xs">
-        <Svg source={source} alt={sceneAlt(live.scene)} />
+        <Svg source={stripSvg({ ...drawn, helpers: 0 })} alt={sceneAlt(drawn.scene)} />
         <Text dimColor>The shift is ready, waiting for its first job.</Text>
       </Box>
     )
@@ -187,12 +197,12 @@ export const register: Register = on => {
 
     await $.store.set(STORE_KEY, word)
     if (word === 'off') {
-      live = { ...live, mode: word }
+      await redraw($, { mode: word })
       await $.theme.clear()
 
       return { text: `Block Shift is off. /${COMMAND} play brings it back.` }
     }
-    redraw($, { mode: word })
+    await redraw($, { mode: word })
     const note = wasOff ? await applyLook($) : ''
 
     return { text: (word === 'pause' ? 'Block Shift paused: the scene stands still.' : 'Block Shift is playing.') + note }
