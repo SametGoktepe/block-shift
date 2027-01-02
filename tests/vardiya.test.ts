@@ -94,6 +94,69 @@ test('the ground stays still: no colour shares a name with a motion', async () =
   expect(svg.includes('<g class="mc">') && svg.includes('.mc{animation')).toBe(true)
 })
 
+/** Every played frame list of a drawing, as the scene pixels each frame covers. */
+function playedFrames(svg: string): number[][] {
+  const lists: number[][] = []
+
+  for (const open of svg.matchAll(/<g class="f[^"]* a\d+_\d+_(\d+)">/g)) {
+    const start = open.index + open[0].length
+    let depth = 1
+    let end = start
+
+    for (const tag of svg.slice(start).matchAll(/<(\/?)g[ >]/g)) {
+      depth += tag[1] === '/' ? -1 : 1
+      end = start + tag.index
+
+      if (depth === 0) {
+        break
+      }
+    }
+    const covered = new Set<string>()
+
+    for (const rect of svg.slice(start, end).matchAll(/M(-?\d+) (-?\d+)h(\d+)v(\d+)/g)) {
+      const [x = 0, y = 0, w = 0, h = 0] = rect.slice(1).map(Number)
+
+      for (let i = 0; i < w * h; i += 1) {
+        covered.add(`${x + (i % w)},${y + Math.floor(i / w)}`)
+      }
+    }
+    if (open[1] === '0') {
+      lists.push([])
+    }
+    lists.at(-1)?.push(covered.size)
+  }
+
+  return lists
+}
+
+test('nothing bigger than one block comes or goes at once', async () => {
+  const block = 16 * 16
+
+  for (const scene of SCENES) {
+    const lists = playedFrames(sceneSvg({ scene, period: 'aksam', helpers: 3, isStill: false }))
+
+    for (const sizes of lists) {
+      const steps = sizes.map((size, i) => Math.abs(size - (sizes[(i + 1) % sizes.length] ?? size)))
+      expect({ scene, isCalm: Math.max(...steps) <= block }).toEqual({ scene, isCalm: true })
+    }
+  }
+  expect(playedFrames(sceneSvg({ scene: 'build', period: 'aksam', helpers: 0, isStill: false })).map(sizes => sizes.length)).toEqual([6, 2])
+})
+
+test('one frame hides at the very mark where the next one shows', async () => {
+  const svg = sceneSvg({ scene: 'build', period: 'aksam', helpers: 0, isStill: false })
+
+  for (const count of [2, 3, 4, 6]) {
+    for (let i = 1; i < count; i += 1) {
+      const shows = svg.match(new RegExp(`@keyframes k${count}_${i}\\{0%\\{opacity:0\\}([\\d.]+)%\\{opacity:1\\}`))?.[1]
+      const hides = svg.match(new RegExp(`@keyframes k${count}_${i - 1}\\{[^@]*?([\\d.]+)%,to\\{opacity:0\\}`))?.[1]
+      expect(shows).toBeDefined()
+      expect(hides).toBe(shows)
+    }
+  }
+  expect(/\.a\d+_\d+_\d+\{animation:k\d+_\d+ \d+ms steps\(1,end\) infinite\}/.test(svg)).toBe(true)
+})
+
 test('the desktop app paints the colours', async () => {
   expect(unpainted).toBe(undefined)
 })

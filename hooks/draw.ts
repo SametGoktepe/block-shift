@@ -86,14 +86,24 @@ export function frames(list: readonly string[], ms: number): string {
   return list.map((inner, i) => `<g class="f${i === 0 ? ' f0' : ''} a${count}_${ms}_${i}">${inner}</g>`).join('')
 }
 
-// The hide point sits a hair before the exact fraction, so two frames never show at once.
-const HIDE_AT: Readonly<Record<number, string>> = { 2: '50%', 3: '33.333%', 4: '25%', 6: '16.666%' }
+/**
+ * Keyframes of frame `i` out of `n`. All frames run on one clock, without a delay, and one hides at
+ * the same mark where the next shows: at any instant exactly one frame is on screen, never none.
+ */
+function frameKeys(n: number, i: number): string {
+  const mark = (k: number): string => `${Number(((100 * k) / n).toFixed(3))}%`
+  const shows = i === 0 ? '0%{opacity:1}' : `0%{opacity:0}${mark(i)}{opacity:1}`
+
+  return `@keyframes k${n}_${i}{${shows}${i === n - 1 ? 'to{opacity:1}' : `${mark(i + 1)},to{opacity:0}`}}`
+}
+
+const FRAME_COUNTS = [...new Set(FRAME_SETS.map(([n]) => n))]
 
 const MOTION = [
   '.f{opacity:0}.f0{opacity:1}',
-  ...Object.entries(HIDE_AT).map(([n, pct]) => `@keyframes k${n}{0%{opacity:1}${pct},to{opacity:0}}`),
+  ...FRAME_COUNTS.flatMap(n => Array.from({ length: n }, (_, i) => frameKeys(n, i))),
   ...FRAME_SETS.flatMap(([n, ms]) =>
-    Array.from({ length: n }, (_, i) => `.a${n}_${ms}_${i}{animation:k${n} ${n * ms}ms steps(1,end) ${i === 0 ? 0 : (i - n) * ms}ms infinite}`),
+    Array.from({ length: n }, (_, i) => `.a${n}_${ms}_${i}{animation:k${n}_${i} ${n * ms}ms steps(1,end) infinite}`),
   ),
   '@keyframes up{0%,to{transform:translateY(0)}50%{transform:translateY(-1px)}}',
   '.br{animation:up 960ms steps(1,end) infinite}.nd{animation:up 1280ms steps(1,end) infinite}.wk{animation:up 320ms steps(1,end) infinite}',

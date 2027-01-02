@@ -57,7 +57,8 @@ function build(): string {
   }
 
   return (
-    frames([wall(2, true), wall(3, true), wall(4, true), wall(4, false), '', wall(1, true)], 400) +
+    // Taken down block by block: the whole wall vanishing at once flashed behind the chat text.
+    frames([wall(2, true), wall(3, true), wall(4, true), wall(3, false), wall(2, false), wall(1, false)], 400) +
     frames([mascot(mx, MY, { right: 'up' }) + tool('block', mx, MY), mascot(mx, MY)], 400)
   )
 }
